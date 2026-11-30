@@ -1,73 +1,141 @@
 
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8">
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8489462566587037"
-     crossorigin="anonymous"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-  <meta name="theme-color" content="#101014">
+  <meta charset="utf-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <meta name="theme-color" content="#111827">
 
   <title>Chess Best Move</title>
 
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <!-- Google AdSense -->
+  <script async
+    src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8489462566587037"
+    crossorigin="anonymous">
+  </script>
+
+  <link rel="stylesheet" href="/static/style.css">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 </head>
 
 <body>
 
-  <header>
-    <h1>CHESS BEST MOVE</h1>
-  </header>
+<header class="topbar">
+  <div>
+    <span class="brand-mark">♞</span>
+    <span class="brand">Chess Best Move</span>
+  </div>
+  <span class="subtitle">Schach spielen · trainieren · analysieren</span>
+</header>
 
-  <main>
-    <section class="game-panel">
-      <h2>SPIELBRETT</h2>
+<main class="layout">
 
-      <div id="turn">WEISS AM ZUG</div>
+  <section class="game-area">
 
-      <div id="board"></div>
-
-      <div class="board-controls">
-        <button id="flip">BRETT DREHEN</button>
-        <button id="undo">ZUG ZURÜCK</button>
-        <button id="reset">NEUES SPIEL</button>
+    <div class="heading-row">
+      <div>
+        <h1>Dein Schachbrett</h1>
+        <p id="status">Weiß ist am Zug.</p>
       </div>
-    </section>
 
-    <section class="analysis-panel">
-      <h2>STOCKFISH ANALYSE</h2>
-
-      <button id="analyze" class="main-button">
-        BESTEN ZUG FINDEN
-      </button>
-
-      <button id="play-best" class="play-button" disabled>
-        BESTEN ZUG SPIELEN
-      </button>
-
-      <div id="result" hidden></div>
-
-      <h3>ZUGVERLAUF</h3>
-      <div id="history">Noch keine Züge.</div>
-    </section>
-  </main>
-
-  <div id="ad-overlay" class="ad-overlay" hidden>
-    <div class="ad-window">
-      <span class="ad-label">WERBUNG</span>
-      <h2>Anzeige</h2>
-      <p>Hier kann deine Werbeanzeige erscheinen.</p>
-      <button id="close-ad" class="main-button">
-        WEITER ZUM SPIEL
+      <button id="flip" class="secondary">
+        Brett drehen
       </button>
     </div>
-  </div>
 
-  <footer>CHESS BEST MOVE</footer>
+    <div id="board" class="board"></div>
 
-  <script src="/static/app.js?v=3"></script>
+    <div class="board-footer">
+      <span id="turn-indicator">Weiß am Zug</span>
+      <span id="move-count">Zug 1</span>
+    </div>
+
+  </section>
+
+  <aside class="side-panel">
+
+    <div class="mode-switch">
+      <button class="mode-button active"
+              data-mode="training">
+        Human Training
+      </button>
+
+      <button class="mode-button"
+              data-mode="analysis">
+        Stockfish Analysis
+      </button>
+    </div>
+
+    <p id="mode-description" class="muted">
+      Spiele selbst und trainiere deine Entscheidungen.
+    </p>
+
+    <div class="panel-card">
+
+      <h2>Spielsteuerung</h2>
+
+      <div class="button-grid">
+
+        <button id="undo" class="secondary">
+          ↶ Rückgängig
+        </button>
+
+        <button id="reset" class="secondary">
+          ⟲ Neustart
+        </button>
+
+        <button id="best" class="primary wide" hidden>
+          ♟ Besten Zug analysieren
+        </button>
+
+        <button id="play-best" class="secondary wide" hidden>
+          ▶ Besten Zug ausführen
+        </button>
+
+      </div>
+    </div>
+
+    <div id="analysis-panel" class="panel-card" hidden>
+
+      <h2>Stockfish-Analyse</h2>
+
+      <div id="analysis-result" class="analysis-result">
+        Noch keine Analyse durchgeführt.
+      </div>
+
+      <p class="fine-print">
+        Die Analyse ist eine Lernhilfe.
+        Nutze sie nur dort, wo Engine-Unterstützung erlaubt ist.
+      </p>
+
+    </div>
+
+    <div class="panel-card">
+      <h2>Letzte Züge</h2>
+
+      <ol id="move-list" class="move-list">
+        <li>Das Spiel beginnt.</li>
+      </ol>
+    </div>
+
+    <div class="ad-slot">
+      <span>Werbung</span>
+      <!-- Hier deinen AdSense-Anzeigenblock einsetzen -->
+    </div>
+
+  </aside>
+
+</main>
+
+<footer>
+  Chess Best Move · Responsive für iPad, Smartphone und Desktop
+</footer>
+
+<script src="/static/app.js"></script>
 
 </body>
 </html>
