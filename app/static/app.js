@@ -1,395 +1,264 @@
 
-"use strict";
-
-if (typeof Chess === "undefined") {
-  alert("Die Schachbibliothek konnte nicht geladen werden.");
-  throw new Error("Chess.js nicht geladen");
-}
-
 const game = new Chess();
 
-const boardElement = document.getElementById("board");
-const turnElement = document.getElementById("turn");
-const resultElement = document.getElementById("result");
-const historyElement = document.getElementById("history");
+const boardEl = document.getElementById("board");
+const statusEl = document.getElementById("status");
+const moveListEl = document.getElementById("move-list");
+const analysisResult = document.getElementById("analysis-result");
+const analysisPanel = document.getElementById("analysis-panel");
+const bestButton = document.getElementById("best");
+const playBestButton = document.getElementById("play-best");
 
-const analyzeButton = document.getElementById("analyze");
-const playButton = document.getElementById("play-best");
+let selected = null;
+let legalTargets = [];
+let flipped = false;
+let suggestedMove = null;
 
-const adOverlay = document.getElementById("ad-overlay");
-const closeAdButton = document.getElementById("close-ad");
-
-const pieces = {
-  wk: "♔", wq: "♕", wr: "♖",
-  wb: "♗", wn: "♘", wp: "♙",
-  bk: "♚", bq: "♛", br: "♜",
-  bb: "♝", bn: "♞", bp: "♟"
+const glyphs = {
+  wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
+  bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
 };
 
-let flipped = false;
-let selectedSquare = null;
-let legalTargets = [];
-let bestMove = null;
-let lastMove = null;
-let dragFrom = null;
-let suppressClick = false;
-
-function squareName(row, col) {
-  const files = "abcdefgh";
-  const rank = flipped ? row + 1 : 8 - row;
-  const file = flipped ? files[7 - col] : files[col];
-  return file + rank;
+function filesForBoard() {
+  return flipped
+    ? ["h","g","f","e","d","c","b","a"]
+    : ["a","b","c","d","e","f","g","h"];
 }
 
-function renderBoard() {
-  boardElement.innerHTML = "";
+function ranksForBoard() {
+  return flipped
+    ? [1,2,3,4,5,6,7,8]
+    : [8,7,6,5,4,3,2,1];
+}
 
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const square = squareName(row, col);
+function render() {
+  boardEl.innerHTML = "";
+
+  const files = filesForBoard();
+  const ranks = ranksForBoard();
+
+  ranks.forEach((rank, ri) => {
+    files.forEach((file, fi) => {
+      const square = file + rank;
       const piece = game.get(square);
 
-      const element = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "square " +
+        (((ri + fi) % 2 === 0) ? "light" : "dark");
 
-      element.className =
-        "square " +
-        ((row + col) % 2 === 0 ? "light" : "dark");
-
-      element.dataset.square = square;
-
-      if (piece) {
-        element.textContent = pieces[piece.color + piece.type];
-        element.classList.add(
-          piece.color === "w" ? "white-piece" : "black-piece"
-        );
-      }
-
-      if (selectedSquare === square) {
-        element.classList.add("selected");
+      if (selected === square) {
+        el.classList.add("selected");
       }
 
       if (legalTargets.includes(square)) {
-        element.classList.add("legal");
+        el.classList.add(piece ? "capture" : "legal");
       }
 
-      if (bestMove) {
-        if (bestMove.from === square) {
-          element.classList.add("best-from");
-        }
-        if (bestMove.to === square) {
-          element.classList.add("best-to");
-        }
+      if (piece) {
+        const span = document.createElement("span");
+        span.className = "piece " +
+          (piece.color === "w" ? "white-piece" : "black-piece");
+
+        span.textContent = glyphs[piece.color + piece.type];
+        el.appendChild(span);
       }
 
-      if (lastMove &&
-          (lastMove.from === square || lastMove.to === square)) {
-        element.classList.add("last-move");
-      }
+      el.addEventListener("click", () => onSquare(square));
+      boardEl.appendChild(el);
+    });
+  });
 
-      boardElement.appendChild(element);
-    }
-  }
-
-  turnElement.textContent =
-    game.turn() === "w" ? "WEISS AM ZUG" : "SCHWARZ AM ZUG";
-
-  updateHistory();
+  updateStatus();
+  updateMoveList();
 }
 
-function updateHistory() {
-  const history = game.history();
+function onSquare(square) {
+  if (game.game_over()) return;
 
-  if (!history.length) {
-    historyElement.textContent = "Noch keine Züge.";
+  const piece = game.get(square);
+
+  if (selected && legalTargets.includes(square)) {
+    game.move({
+      from: selected,
+      to: square,
+      promotion: "q"
+    });
+
+    selected = null;
+    legalTargets = [];
+    suggestedMove = null;
+
+    render();
     return;
   }
 
-  let output = "";
+  if (piece && piece.color === game.turn()) {
+    selected = square;
 
-  for (let i = 0; i < history.length; i += 2) {
-    output += (Math.floor(i / 2) + 1) + ". " + history[i];
+    legalTargets = game.moves({
+      square,
+      verbose: true
+    }).map(move => move.to);
 
-    if (history[i + 1]) {
-      output += " " + history[i + 1];
-    }
-
-    output += "   ";
+  } else {
+    selected = null;
+    legalTargets = [];
   }
 
-  historyElement.textContent = output;
+  render();
+}
+
+function updateStatus() {
+  let message = game.turn() === "w"
+    ? "Weiß ist am Zug."
+    : "Schwarz ist am Zug.";
+
+  if (game.in_checkmate()) {
+    message = "Schachmatt – Spiel beendet.";
+  } else if (game.in_draw()) {
+    message = "Remis.";
+  } else if (game.in_check()) {
+    message += " Schach!";
+  }
+
+  statusEl.textContent = message;
+
+  document.getElementById("turn-indicator").textContent =
+    game.turn() === "w" ? "Weiß am Zug" : "Schwarz am Zug";
+
+  document.getElementById("move-count").textContent =
+    "Zug " + (Math.floor(game.history().length / 2) + 1);
+}
+
+function updateMoveList() {
+  const history = game.history();
+  moveListEl.innerHTML = "";
+
+  if (!history.length) {
+    const li = document.createElement("li");
+    li.textContent = "Das Spiel beginnt.";
+    moveListEl.appendChild(li);
+    return;
+  }
+
+  for (let i = 0; i < history.length; i += 2) {
+    const li = document.createElement("li");
+
+    li.textContent =
+      `${Math.floor(i / 2) + 1}. ${history[i]}` +
+      (history[i + 1] ? "   " + history[i + 1] : "");
+
+    moveListEl.appendChild(li);
+  }
 }
 
 function clearBestMove() {
-  bestMove = null;
-  playButton.disabled = true;
+  suggestedMove = null;
+  analysisResult.textContent = "Noch keine Analyse durchgeführt.";
 }
 
-function clearSelection() {
-  selectedSquare = null;
-  legalTargets = [];
-}
+function setMode(mode) {
+  const training = mode === "training";
 
-function selectSquare(square) {
-  const piece = game.get(square);
-
-  if (!piece || piece.color !== game.turn()) {
-    return false;
-  }
-
-  selectedSquare = square;
-
-  legalTargets = game.moves({
-    square: square,
-    verbose: true
-  }).map(move => move.to);
-
-  renderBoard();
-  return true;
-}
-
-function makeMove(from, to) {
-  const move = game.move({
-    from: from,
-    to: to,
-    promotion: "q"
+  document.querySelectorAll(".mode-button").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.mode === mode
+    );
   });
 
-  if (!move) return false;
+  analysisPanel.hidden = training;
+  bestButton.hidden = training;
+  playBestButton.hidden = training;
 
-  lastMove = {
-    from: move.from,
-    to: move.to
-  };
+  document.getElementById("mode-description").textContent =
+    training
+      ? "Spiele selbst und trainiere deine Entscheidungen."
+      : "Analysiere Stellungen mit Stockfish als Lernhilfe.";
 
-  clearSelection();
   clearBestMove();
-
-  resultElement.hidden = false;
-  resultElement.textContent = "Zug gespielt: " + move.san;
-
-  renderBoard();
-
-  if (game.game_over()) {
-    resultElement.textContent += " – Spiel beendet.";
-  }
-
-  return true;
 }
 
-// Figuren auf dem Brett bewegen
-boardElement.addEventListener("pointerdown", event => {
-  const squareElement = event.target.closest(".square");
-  if (!squareElement) return;
-
-  const square = squareElement.dataset.square;
-  const piece = game.get(square);
-
-  if (piece && piece.color === game.turn()) {
-    dragFrom = square;
-  }
+document.querySelectorAll(".mode-button").forEach(button => {
+  button.addEventListener("click", () => {
+    setMode(button.dataset.mode);
+  });
 });
 
-boardElement.addEventListener("pointerup", event => {
-  if (!dragFrom) return;
-
-  const targetElement = document.elementFromPoint(
-    event.clientX,
-    event.clientY
-  );
-
-  const squareElement = targetElement
-    ? targetElement.closest(".square")
-    : null;
-
-  const target = squareElement
-    ? squareElement.dataset.square
-    : null;
-
-  const from = dragFrom;
-  dragFrom = null;
-
-  if (target && target !== from && makeMove(from, target)) {
-    suppressClick = true;
-    setTimeout(() => {
-      suppressClick = false;
-    }, 100);
-  }
-});
-
-boardElement.addEventListener("pointercancel", () => {
-  dragFrom = null;
-});
-
-// Figuren durch Antippen bewegen
-boardElement.addEventListener("click", event => {
-  if (suppressClick) return;
-
-  const squareElement = event.target.closest(".square");
-  if (!squareElement) return;
-
-  const square = squareElement.dataset.square;
-
-  if (!selectedSquare) {
-    selectSquare(square);
-    return;
-  }
-
-  if (selectedSquare === square) {
-    clearSelection();
-    renderBoard();
-    return;
-  }
-
-  if (!makeMove(selectedSquare, square)) {
-    if (!selectSquare(square)) {
-      clearSelection();
-      renderBoard();
-    }
-  }
-});
-
-// Brett drehen
 document.getElementById("flip").addEventListener("click", () => {
   flipped = !flipped;
-  renderBoard();
+  render();
 });
 
-// Zug zurücknehmen
-document.getElementById("undo").addEventListener("click", () => {
-  if (!game.undo()) return;
-
-  lastMove = null;
-  clearSelection();
-  clearBestMove();
-
-  resultElement.hidden = true;
-  renderBoard();
-});
-
-// Neues Spiel + Werbeeinblendung
 document.getElementById("reset").addEventListener("click", () => {
   game.reset();
-
-  lastMove = null;
-  clearSelection();
+  selected = null;
+  legalTargets = [];
   clearBestMove();
-
-  resultElement.hidden = true;
-
-  renderBoard();
-
-  // Werbeeinblendung öffnen
-  adOverlay.hidden = false;
+  render();
 });
 
-// Werbung schließen
-closeAdButton.addEventListener("click", () => {
-  adOverlay.hidden = true;
+document.getElementById("undo").addEventListener("click", () => {
+  game.undo();
+  selected = null;
+  legalTargets = [];
+  clearBestMove();
+  render();
 });
 
-// Stockfish analysiert den besten Zug
-analyzeButton.addEventListener("click", async () => {
-  if (game.game_over()) {
-    resultElement.hidden = false;
-    resultElement.textContent = "Das Spiel ist beendet.";
-    return;
-  }
-
-  analyzeButton.disabled = true;
-  playButton.disabled = true;
-
-  resultElement.hidden = false;
-  resultElement.textContent = "Stockfish analysiert ...";
+bestButton.addEventListener("click", async () => {
+  bestButton.disabled = true;
+  analysisResult.textContent = "Stockfish analysiert …";
 
   try {
-    const moves = game.history({ verbose: true }).map(move =>
-      move.from + move.to + (move.promotion || "")
-    );
-
-    const response = await fetch("/api/analyze", {
+    const response = await fetch("/api/best-move", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ moves: moves })
+      body: JSON.stringify({
+        fen: game.fen(),
+        depth: 15
+      })
     });
 
     const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.detail || "Analyse fehlgeschlagen");
+    if (data.error) {
+      throw new Error(data.error);
     }
 
-    const uci = data.best_move;
+    suggestedMove = data.uci;
 
-    if (!uci || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) {
-      throw new Error("Ungültiger Zug von Stockfish.");
-    }
-
-    const candidate = game.move({
-      from: uci.slice(0, 2),
-      to: uci.slice(2, 4),
-      promotion: uci[4] || "q"
-    });
-
-    if (!candidate) {
-      throw new Error("Der Zug ist nicht legal.");
-    }
-
-    game.undo();
-
-    bestMove = {
-      from: candidate.from,
-      to: candidate.to,
-      promotion: uci[4] || "q",
-      san: candidate.san
-    };
-
-    renderBoard();
-
-    resultElement.innerHTML =
-      "<strong>BESTER ZUG: " + candidate.san + "</strong><br>" +
-      "Von: " + candidate.from + "<br>" +
-      "Nach: " + candidate.to;
-
-    if (typeof data.evaluation === "number") {
-      resultElement.innerHTML +=
-        "<br>Bewertung: " + (data.evaluation / 100).toFixed(2);
-    }
-
-    playButton.disabled = false;
+    analysisResult.textContent =
+      `Bester Zug: ${data.san} | Bewertung: ${data.evaluation.toFixed(2)} | Tiefe: ${data.depth}`;
 
   } catch (error) {
-    resultElement.textContent = "Fehler: " + error.message;
+    analysisResult.textContent =
+      error.message || "Analyse nicht verfügbar.";
+
   } finally {
-    analyzeButton.disabled = false;
+    bestButton.disabled = false;
   }
 });
 
-// Besten Zug automatisch spielen
-playButton.addEventListener("click", () => {
-  if (!bestMove) return;
+playBestButton.addEventListener("click", () => {
+  if (!suggestedMove) return;
 
   const move = game.move({
-    from: bestMove.from,
-    to: bestMove.to,
-    promotion: bestMove.promotion || "q"
+    from: suggestedMove.slice(0, 2),
+    to: suggestedMove.slice(2, 4),
+    promotion: suggestedMove[4] || "q"
   });
 
-  if (!move) return;
-
-  lastMove = {
-    from: move.from,
-    to: move.to
-  };
-
-  clearSelection();
-  clearBestMove();
-
-  resultElement.hidden = false;
-  resultElement.textContent = "Bester Zug ausgeführt: " + move.san;
-
-  renderBoard();
+  if (move) {
+    selected = null;
+    legalTargets = [];
+    clearBestMove();
+    render();
+  }
 });
 
-renderBoard();
+setMode("training");
+render();
