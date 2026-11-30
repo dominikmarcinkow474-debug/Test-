@@ -1,105 +1,67 @@
 
-from pathlib import Path
-import re
-from contextlib import asynccontextmanager
-
-import chess
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+import chess
+import chess.engine
+import os
 
-from app.engine import StockfishEngine
+app = FastAPI(title="Chess Best Move")
 
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-INDEX_FILE = STATIC_DIR / "index.html"
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-engine = None
-
-
-class AnalyzeRequest(BaseModel):
-    moves: list[str] = Field(default_factory=list, max_length=500)
+ENGINE_PATH = os.getenv("STOCKFISH_PATH", "/usr/games/stockfish")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global engine
-    engine = StockfishEngine()
-    engine.start()
-    try:
-        yield
-    finally:
-        if engine:
-            engine.close()
-            engine = None
-
-
-app = FastAPI(
-    title="Chess Best Move",
-    lifespan=lifespan
-)
-
-app.mount(
-    "/static",
-    StaticFiles(directory=str(STATIC_DIR)),
-    name="static"
-)
+class Position(BaseModel):
+    fen: str
+    depth: int = 15
 
 
 @app.get("/")
-def home():
-    return FileResponse(
-        str(INDEX_FILE),
-        media_type="text/html",
-        headers={"Cache-Control": "no-store"}
-    )
+def index():
+    return FileResponse(os.path.join(STATIC, "index.html"))
 
 
-@app.get("/api/health")
-def health():
-    return {
-        "status": "online",
-        "engine": engine is not None and engine.ready
-    }
-
-
-@app.post("/api/analyze")
-def analyze(request: AnalyzeRequest):
-    if engine is None or not engine.ready:
-        raise HTTPException(
-            status_code=503,
-            detail="Stockfish ist nicht verfügbar."
-        )
-
-    board = chess.Board()
-
+@app.post("/api/best-move")
+def best_move(position: Position):
     try:
-        for move in request.moves:
-            if not re.fullmatch(r"[a-h][1-8][a-h][1-8][qrbn]?", move):
-                raise ValueError("Ungültiges Zugformat")
+        board = chess.Board(position.fen)
 
-            board.push_uci(move)
+        if not board.is_valid():
+            return {"error": "Ungültige Stellung."}
 
-    except (ValueError, chess.InvalidMoveError,
-            chess.IllegalMoveError, chess.AmbiguousMoveError):
-        raise HTTPException(
-            status_code=400,
-            detail="Ungültige Schachzüge."
-        )
+        with chess.engine.SimpleEngine.popen_uci(ENGINE_PATH) as engine:
+            result = engine.analyse(
+                board,
+                chess.engine.Limit(
+                    depth=max(8, min(position.depth, 20))
+                )
+            )
 
-    if board.is_game_over():
-        raise HTTPException(
-            status_code=400,
-            detail="Die Partie ist beendet."
-        )
+        pv = result.get("pv", [])
 
-    try:
-        result = engine.analyze(board)
-        return result
+        if not pv:
+            return {"error": "Kein legaler Zug verfügbar."}
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Engine-Fehler: {str(error)}"
-        )
+        move = pv[0]
+
+        return {
+            "uci": move.uci(),
+            "san": board.san(move),
+            "evaluation": result["score"].white().score(
+                mate_score=100000
+            ) / 100,
+            "depth": result.get("depth", position.depth),
+            "line": [board.variation_san(pv[:8])]
+        }
+
+    except FileNotFoundError:
+        return {
+            "error": "Stockfish wurde nicht gefunden."
+        }
+
+    except Exception as exc:
+        return {"error": f"Analyse fehlgeschlagen: {exc}"}
