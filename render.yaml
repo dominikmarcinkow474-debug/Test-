@@ -1,16 +1,10 @@
 
 services:
   - type: web
-    name: cart3r-jailbreak-chess
+    name: chess-best-move
     runtime: docker
     plan: free
-    healthCheckPath: /api/health
+    healthCheckPath: /
     envVars:
-      - key: STOCKFISH_EXECUTABLE
+      - key: STOCKFISH_PATH
         value: /usr/games/stockfish
-
-      - key: ENGINE_DEPTH
-        value: "16"
-
-      - key: ENGINE_THREADS
-        value: "1"
